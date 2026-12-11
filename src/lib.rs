@@ -669,11 +669,18 @@ impl QueueFile {
 
     pub fn clear(&mut self) -> Result<()> {
         let new_cap = self.capacity.max(self.data_start());
+        let shrink = self.file_len() > new_cap;
 
         self.elem_cnt = 0;
         self.first = Element::EMPTY;
         self.last = Element::EMPTY;
 
+        // The header must carry the length the file is about to be cut to: open refuses a
+        // header that claims more bytes than the file has. A longer file is fine on open, so
+        // the header goes first and the file is shrunk after it, as in Tape.
+        if shrink {
+            self.inner.file_len = new_cap;
+        }
         self.sync_header()?;
 
         if self.overwrite_on_remove {
@@ -688,7 +695,7 @@ impl QueueFile {
 
         self.cache.clear();
 
-        if self.file_len() > new_cap {
+        if shrink {
             self.inner.sync_set_len(new_cap)?;
         }
 
